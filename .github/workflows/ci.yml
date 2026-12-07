@@ -313,18 +313,32 @@ jobs:
           name: assembled-workspace
           path: .
 
-      - name: Stage artifacts
+      - name: Validate signing key
+        env:
+          SIGNING_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
         run: |
-          ./gradlew --no-daemon checkJarContents publishMavenJavaPublicationToLocalRepository
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "ERROR: JRELEASER_GPG_SECRET_KEY is not set. Cannot stage unsigned artifacts for Maven Central."
+            exit 1
+          fi
+
+      - name: Stage artifacts
+        env:
+          ORG_GRADLE_PROJECT_signingKey: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
+        run: |
+          ./gradlew --no-daemon checkJarContents publishMavenJavaPublicationToStagingRepository
 
       - name: Publish to Maven Central
         env:
-          JRELEASER_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
-          JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
-          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
-          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
-          JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
+          BUNDLE: jblst-${{ github.ref_name }}.zip
         run: |
-          ./gradlew --no-daemon jreleaserDeploy
+          (cd build/staging-deploy && zip -r "../../${BUNDLE}" .)
+          BEARER=$(echo -n "${MAVEN_CENTRAL_USERNAME}:${MAVEN_CENTRAL_PASSWORD}" | base64 -w 0)
+          curl --fail --location --request POST \
+            --header "Authorization: Bearer ${BEARER}" \
+            --form bundle=@"${BUNDLE}" \
+            "https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC"
 
