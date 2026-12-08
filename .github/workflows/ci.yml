@@ -266,12 +266,9 @@ jobs:
           name: assembled-workspace
           path: .
 
-      - name: Publish to Cloudsmith
-        env:
-          CLOUDSMITH_USER: ${{ secrets.CLOUDSMITH_USER }}
-          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+      - name: Build jars
         run: |
-          ./gradlew --no-daemon --parallel checkJarContents publish
+          ./gradlew --no-daemon --parallel checkJarContents
 
       - name: Determine Prerelease
         id: determine-prerelease
